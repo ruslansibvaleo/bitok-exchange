@@ -206,6 +206,10 @@ router.post("/transactions/:id/reverse", ...manage, async (req, res, next) => {
       return res.status(404).json({ error: "Transaction not found" });
     }
     const original = originalResult.rows[0];
+    if (original.request_id) {
+      await db.query("ROLLBACK");
+      return res.status(409).json({ error: "Request settlement entries must be reversed as a pair through the request settlement endpoint" });
+    }
     if (original.transaction_type === "reversal") {
       await db.query("ROLLBACK");
       return res.status(409).json({ error: "A reversal cannot be reversed" });
