@@ -124,8 +124,9 @@ router.patch("/:id/status", ...writable, async (req, res, next) => {
   const nextStatus = req.body?.status;
   const comment = text(req.body?.comment, 2000);
   if (!statuses.has(nextStatus)) return res.status(400).json({ error: "Invalid request status" });
-  const client = await getPool().connect();
+  let client;
   try {
+    client = await getPool().connect();
     await client.query("BEGIN");
     const current = await client.query(
       "SELECT id, status FROM exchange_requests WHERE id = $1 FOR UPDATE",
@@ -167,7 +168,7 @@ router.patch("/:id/status", ...writable, async (req, res, next) => {
   } catch (error) {
     await client.query("ROLLBACK");
     next(error);
-  } finally { client.release(); }
+  } finally { if (client) client.release(); }
 });
 
 module.exports = router;
