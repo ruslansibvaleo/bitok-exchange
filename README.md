@@ -53,7 +53,8 @@ All routes below require a valid staff session cookie unless stated otherwise. O
 - `GET /api/requests?status=pending&clientId=&limit=25&offset=0` — list and filter requests.
 - `POST /api/requests` — create a request with `operationType`, `fromCurrency`, `toCurrency`, `fromAmount`, `toAmount`, and optional `clientId` / `comment`.
 - `GET /api/requests/:id` — retrieve a request and its status history.
-- `PATCH /api/requests/:id/status` — change status; for completion also send `fromAccountId` (cash account receiving the customer’s `fromCurrency`) and `toAccountId` (cash account paying out `toCurrency`).\n- `POST /api/requests/:id/settlement/reverse` — reverse both settlement legs together using `{"reason":"..."}`.
+- `PATCH /api/requests/:id/status` — change status; for completion also send `fromAccountId` (cash account receiving the customer’s `fromCurrency`) and `toAccountId` (cash account paying out `toCurrency`).
+- `POST /api/requests/:id/settlement/reverse` — reverse both settlement legs together using `{"reason":"..."}`.
 
 Request status changes are checked on the server and written together with their history and audit record in a PostgreSQL transaction. Completing a request requires `fromAccountId` and `toAccountId` in the status PATCH body. The API validates account currencies, locks both accounts, checks the payout balance, updates both balances, writes paired ledger entries, status history, and audit data in one PostgreSQL transaction. A settlement can be reversed only as a pair through the dedicated endpoint.
 
