@@ -12,7 +12,7 @@ The backend foundation is being introduced separately:
 - initial relational schema in `db/schema.sql`;
 - health endpoints for the API and database.
 
-Authentication, server-side authorization, and migration of CRM data are **not implemented yet**. Do not use the current demo interface for real customer or financial records.
+The API now includes staff login, hashed server-side sessions in PostgreSQL, logout, current-user lookup, login rate limiting, and server-side role middleware. The CRM interface is **not yet connected** to this API, and data migration is not implemented. Do not use the current demo interface for real customer or financial records.
 
 ## Run the API locally
 
@@ -34,7 +34,26 @@ Authentication, server-side authorization, and migration of CRM data are **not i
    - `http://localhost:3001/api/health`
    - `http://localhost:3001/api/health/db`
 
-The database health endpoint returns a successful response only when PostgreSQL is reachable.
+The database health endpoint returns a successful response only when PostgreSQL is reachable. Apply the updated schema before using authentication.
+
+## Create the first administrator
+
+Set these values in your local `.env` file (never in GitHub): `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` (12–128 characters), and optionally `BOOTSTRAP_ADMIN_NAME`. Then run:
+
+\`\`\`bash
+npm run create-admin
+\`\`\`
+
+The script creates an administrator only when no administrator exists and refuses to overwrite an existing account. Remove the bootstrap password from your environment after setup.
+
+## Authentication endpoints
+
+- `POST /api/auth/login` — JSON body `{ "email": "...", "password": "..." }`; sets an HttpOnly, SameSite=Strict session cookie.
+- `POST /api/auth/logout` — revokes the current session.
+- `GET /api/auth/me` — returns the authenticated staff profile.
+- `GET /api/admin/check` — example admin-only route; returns 401 without a session and 403 for non-admin roles.
+
+Sessions are random opaque tokens; only SHA-256 token hashes are stored in PostgreSQL. Passwords are hashed with bcrypt. Login attempts are rate-limited. In production, serve the API over HTTPS so the session cookie is Secure.
 
 ## Initialize PostgreSQL
 
