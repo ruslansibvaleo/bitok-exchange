@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1118">
+<title>BitOK Exchange — обмен валют</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1118;--panel:#111b25;--panel2:#162330;--line:#243443;--muted:#91a2b3;--text:#edf4f8;--green:#21d6a0;--green2:#123c35}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0%,#16352f 0,transparent 35%),var(--bg);color:var(--text);font:15px Inter,system-ui,Segoe UI,sans-serif}
+a{color:inherit;text-decoration:none}.wrap{max-width:1160px;margin:auto;padding:0 24px}
+header{height:76px;border-bottom:1px solid #1d2b37;display:flex;align-items:center}.nav{display:flex;align-items:center;justify-content:space-between;width:100%}.brand{display:flex;align-items:center;gap:11px;font-size:19px;font-weight:800;letter-spacing:.3px}.logo{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,#29e0aa,#13866d);display:grid;place-items:center;color:#06251d;font-weight:900}.links{display:flex;gap:27px;color:var(--muted);font-size:14px}.links a:hover{color:white}.status{font-size:12px;color:var(--green);border:1px solid #1d594b;padding:8px 12px;border-radius:30px}
+.hero{padding:72px 0 42px;display:grid;grid-template-columns:1.1fr .9fr;gap:42px;align-items:center}.eyebrow{color:var(--green);font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase}.hero h1{font-size:clamp(38px,5vw,62px);line-height:1.05;letter-spacing:-2px;margin:18px 0}.hero h1 span{color:var(--green)}.hero p{color:var(--muted);font-size:17px;line-height:1.7;max-width:540px}.pills{display:flex;gap:9px;flex-wrap:wrap;margin-top:25px}.pill{padding:8px 12px;background:#14212b;border:1px solid var(--line);border-radius:30px;color:#c6d2dc;font-size:12px}
+.card{background:linear-gradient(160deg,#14212c,#101923);border:1px solid #2a3a49;border-radius:20px;padding:25px;box-shadow:0 25px 70px #0005}.card h2{font-size:20px;margin:0 0 6px}.sub{color:var(--muted);font-size:13px;margin-bottom:23px}.field{margin:15px 0}.field label{display:block;color:#9babb9;font-size:12px;margin-bottom:8px}.control{width:100%;height:52px;background:#0b141d;border:1px solid #2a3b49;border-radius:11px;color:white;padding:0 14px;font-size:16px;outline:none}.control:focus{border-color:var(--green)}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.result{background:#0c2824;border:1px solid #1b5548;border-radius:12px;padding:16px;margin:18px 0}.result small{color:#8ab9aa}.result strong{display:block;font-size:25px;margin-top:5px;color:#6cf0c4}.btn{border:0;border-radius:11px;background:linear-gradient(135deg,#28dba5,#14a981);color:#06251d;font-weight:800;padding:15px 18px;cursor:pointer;width:100%;font-size:15px}.btn:hover{filter:brightness(1.08)}.note{font-size:11px;color:#7f91a0;line-height:1.55;margin-top:13px}
+.section{padding:38px 0 70px}.section h2{font-size:26px;margin:0 0 20px}.rates{display:grid;grid-template-columns:repeat(4,1fr);gap:13px}.rate{background:var(--panel);border:1px solid var(--line);padding:18px;border-radius:14px}.rate b{font-size:18px}.rate small{display:block;color:var(--muted);margin-top:8px}.rate em{font-style:normal;color:var(--green);font-size:12px}
+footer{border-top:1px solid #1d2b37;padding:25px 0;color:#8091a0;font-size:12px;line-height:1.6}.toast{display:none;margin-top:12px;padding:12px;border-radius:10px;background:#123c35;color:#a5f4d9;font-size:13px}
+@media(max-width:800px){.hero{grid-template-columns:1fr;padding-top:45px}.links{display:none}.rates{grid-template-columns:1fr 1fr}}@media(max-width:430px){.wrap{padding:0 16px}.card{padding:19px}.rates{grid-template-columns:1fr 1fr}.hero h1{font-size:40px}}
+</style>
+</head>
+<body>
+<header><div class="wrap nav"><a class="brand" href="#"><span class="logo">B</span> BITOK EXCHANGE</a><nav class="links"><a href="#exchange">Обмен</a><a href="#rates">Курсы</a><a href="#about">О сервисе</a></nav><span class="status">● Онлайн-платформа</span></div></header>
+<main class="wrap">
+<section class="hero">
+<div><div class="eyebrow">Простой и понятный обмен</div><h1>Обменивай валюту.<br><span>Управляй свободно.</span></h1><p>BitOK Exchange — демонстрационный интерфейс сервиса обмена цифровых и фиатных валют. Рассчитай сумму обмена в удобном калькуляторе.</p><div class="pills"><span class="pill">USDT</span><span class="pill">BTC</span><span class="pill">USD</span><span class="pill">KGS</span><span class="pill">RUB</span></div></div>
+<div class="card" id="exchange"><h2>Калькулятор обмена</h2><div class="sub">Предварительный расчёт суммы</div>
+<div class="field"><label>Вы отдаёте</label><div class="pair"><input class="control" id="amount" type="number" min="0" step="any" value="100"><select class="control" id="from"><option>USDT</option><option>BTC</option><option>USD</option><option>RUB</option><option>KGS</option></select></div></div>
+<div class="field"><label>Вы получаете</label><div class="pair"><div class="control" id="output" style="display:flex;align-items:center">8 700</div><select class="control" id="to"><option>KGS</option><option>USDT</option><option>USD</option><option>RUB</option><option>BTC</option></select></div></div>
+<div class="result"><small>Ориентировочная сумма к получению</small><strong id="total">8 700 KGS</strong></div>
+<button class="btn" id="request">Оставить заявку</button><div class="toast" id="toast"></div>
+<div class="note">Демонстрационный калькулятор. Курсы условные, не являются публичной офертой. Заявка не отправляется на сервер и не создаёт реальную операцию.</div>
+</div></section>
+<section class="section" id="rates"><h2>Популярные направления</h2><div class="rates"><div class="rate"><b>USDT / KGS</b><small>1 USDT ≈ 87 KGS</small><em>Демо-курс</em></div><div class="rate"><b>USD / KGS</b><small>1 USD ≈ 87 KGS</small><em>Демо-курс</em></div><div class="rate"><b>RUB / KGS</b><small>1 RUB ≈ 0.87 KGS</small><em>Демо-курс</em></div><div class="rate"><b>BTC / USDT</b><small>1 BTC ≈ 90 000 USDT</small><em>Демо-курс</em></div></div></section>
+<section class="section" id="about"><h2>BitOK Exchange</h2><p style="color:var(--muted);line-height:1.7;max-width:760px">Это первая опубликованная статическая версия интерфейса. На следующем этапе подключим сервер, общую базу данных PostgreSQL и CRM сотрудников. До подключения backend все значения на странице демонстрационные.</p></section>
+</main><footer><div class="wrap">© 2026 BitOK Exchange · Демонстрационная версия. Не используйте страницу для передачи средств или персональных данных.</div></footer>
+<script>
+const rates={USDT:87,BTC:7830000,USD:87,RUB:.87,KGS:1};
+const amount=document.getElementById('amount'),from=document.getElementById('from'),to=document.getElementById('to');
+function calc(){const n=Math.max(0,Number(amount.value)||0);const value=n*rates[from.value]/rates[to.value];const formatted=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:6}).format(value);document.getElementById('output').textContent=formatted;document.getElementById('total').textContent=formatted+' '+to.value}
+[amount,from,to].forEach(x=>x.addEventListener('input',calc));
+document.getElementById('request').addEventListener('click',()=>{const box=document.getElementById('toast');box.style.display='block';box.textContent='Это демонстрация: серверная отправка заявок ещё не подключена. Следующий этап — связать форму с CRM.'});
+calc();
+</script></body></html>
