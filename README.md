@@ -57,6 +57,19 @@ All routes below require a valid staff session cookie unless stated otherwise. O
 
 Request status changes are checked on the server and written together with their history and audit record in a PostgreSQL transaction. The current request API does not yet post cash movements when a request is completed; do not treat it as production-ready settlement logic.
 
+## Cash API
+
+Cash routes require an authenticated session. Account creation and activation changes are admin-only. Cash income, expense, transfer, and reversal actions are available to administrators and cashiers.
+
+- `GET /api/cash/accounts` — list balances.
+- `POST /api/cash/accounts` — create an account with `name` and `currency` (admin only).
+- `PATCH /api/cash/accounts/:id` — set `isActive` (admin only).
+- `GET /api/cash/transactions?accountId=&type=&limit=50&offset=0` — transaction journal.
+- `POST /api/cash/transactions` — create `income`, `expense`, or `transfer`; body uses `type`, `accountId`, `amount`, optional `counterpartyAccountId` for transfers, and optional `description`.
+- `POST /api/cash/transactions/:id/reverse` — reverse a transaction with a required `reason`.
+
+Balances are changed only inside PostgreSQL transactions after locking the affected accounts in a stable order. Expenses and transfers reject insufficient balances. A transfer must stay within one currency. Reversals are append-only, unique per original transaction, and reject if the required funds are no longer available. The cash API does not yet settle exchange requests automatically.
+
 After adding the status history table, apply the updated schema to the database before using the request endpoints:
 
     psql "$DATABASE_URL" -f db/schema.sql
