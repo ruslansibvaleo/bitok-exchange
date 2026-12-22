@@ -76,7 +76,7 @@ Apply the updated schema to create the request settlement ledger table before us
 
 For an existing database that was initialized before the cash reversal field was added, apply the cash migration once:
 
-    psql "$DATABASE_URL" -f db/migrations/002_cash_reversals.sql
+    psql "$DATABASE_URL" -f db/migrations/002_cash_reversals.sql\n\nFor an existing database, apply the request settlement migration once:\n\n    psql "$DATABASE_URL" -f db/migrations/003_request_cash_settlements.sql
 
 ## Environment variables
 
