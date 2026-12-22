@@ -53,9 +53,9 @@ All routes below require a valid staff session cookie unless stated otherwise. O
 - `GET /api/requests?status=pending&clientId=&limit=25&offset=0` — list and filter requests.
 - `POST /api/requests` — create a request with `operationType`, `fromCurrency`, `toCurrency`, `fromAmount`, `toAmount`, and optional `clientId` / `comment`.
 - `GET /api/requests/:id` — retrieve a request and its status history.
-- `PATCH /api/requests/:id/status` — change status using `{"status":"processing","comment":"..." }`.
+- `PATCH /api/requests/:id/status` — change status; for completion also send `fromAccountId` (cash account receiving the customer’s `fromCurrency`) and `toAccountId` (cash account paying out `toCurrency`).\n- `POST /api/requests/:id/settlement/reverse` — reverse both settlement legs together using `{"reason":"..."}`.
 
-Request status changes are checked on the server and written together with their history and audit record in a PostgreSQL transaction. The current request API does not yet post cash movements when a request is completed; do not treat it as production-ready settlement logic.
+Request status changes are checked on the server and written together with their history and audit record in a PostgreSQL transaction. Completing a request requires `fromAccountId` and `toAccountId` in the status PATCH body. The API validates account currencies, locks both accounts, checks the payout balance, updates both balances, writes paired ledger entries, status history, and audit data in one PostgreSQL transaction. A settlement can be reversed only as a pair through the dedicated endpoint.
 
 ## Cash API
 
@@ -68,9 +68,9 @@ Cash routes require an authenticated session. Account creation and activation ch
 - `POST /api/cash/transactions` — create `income`, `expense`, or `transfer`; body uses `type`, `accountId`, `amount`, optional `counterpartyAccountId` for transfers, and optional `description`.
 - `POST /api/cash/transactions/:id/reverse` — reverse a transaction with a required `reason`.
 
-Balances are changed only inside PostgreSQL transactions after locking the affected accounts in a stable order. Expenses and transfers reject insufficient balances. A transfer must stay within one currency. Reversals are append-only, unique per original transaction, and reject if the required funds are no longer available. The cash API does not yet settle exchange requests automatically.
+Balances are changed only inside PostgreSQL transactions after locking the affected accounts in a stable order. Expenses and transfers reject insufficient balances. A transfer must stay within one currency. Reversals are append-only, unique per original transaction, and reject if the required funds are no longer available. Request settlement entries use the `request_settlement` transaction type and cannot be reversed individually; use the paired request settlement reversal endpoint.
 
-After adding the status history table, apply the updated schema to the database before using the request endpoints:
+Apply the updated schema to create the request settlement ledger table before using automatic settlement:
 
     psql "$DATABASE_URL" -f db/schema.sql
 
