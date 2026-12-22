@@ -82,6 +82,20 @@ CREATE TABLE IF NOT EXISTS cash_transactions (
 CREATE INDEX IF NOT EXISTS cash_transactions_account_date_idx ON cash_transactions(account_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS cash_transactions_request_idx ON cash_transactions(request_id);
 
+CREATE TABLE IF NOT EXISTS request_cash_settlements (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  request_id UUID NOT NULL UNIQUE REFERENCES exchange_requests(id),
+  incoming_transaction_id UUID NOT NULL UNIQUE REFERENCES cash_transactions(id),
+  outgoing_transaction_id UUID NOT NULL UNIQUE REFERENCES cash_transactions(id),
+  settled_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  reversed_at TIMESTAMPTZ,
+  reversed_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  reversal_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS request_cash_settlements_active_idx
+  ON request_cash_settlements(request_id) WHERE reversed_at IS NULL;
+
 CREATE TABLE IF NOT EXISTS staff_audit_log (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   actor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
