@@ -8,7 +8,7 @@ The CRM interface lives in `crm/index.html`. Its demo data is still stored in br
 
 The backend foundation includes Node.js 20+ and Express, PostgreSQL, staff login/logout/current-user endpoints, hashed server-side sessions, bcrypt password hashing, login rate limiting, and server-side role middleware.
 
-The CRM interface is **not yet connected** to this API. Data migration and CRUD endpoints are still pending. Do not use the demo interface for real customer or financial records.
+The CRM interface is **not yet connected** to this API. Client and exchange-request endpoints are now available, but cash operations, staff administration, automated tests, deployment, and safe data migration are still pending. Do not use the demo interface for real customer or financial records.
 
 ## Run the API locally
 
@@ -41,6 +41,25 @@ The script creates an administrator only when no administrator exists and refuse
 - `GET /api/admin/check` — example admin-only route; returns 401 without a session and 403 for non-admin roles.
 
 Sessions use cryptographically random tokens; only SHA-256 token hashes are stored in PostgreSQL. Passwords are hashed with bcrypt. Login attempts are rate-limited. In production, serve the API over HTTPS so the session cookie is Secure.
+
+## Client and exchange request endpoints
+
+All routes below require a valid staff session cookie unless stated otherwise. Only administrators and operators can create or edit clients and create/change exchange requests. Read access is available to authenticated staff.
+
+- `GET /api/clients?search=&limit=25&offset=0` — search and paginate clients.
+- `POST /api/clients` — create a client with `fullName`, optional `phone`, `email`, and `notes`.
+- `GET /api/clients/:id` — retrieve a client.
+- `PATCH /api/clients/:id` — update selected client fields.
+- `GET /api/requests?status=pending&clientId=&limit=25&offset=0` — list and filter requests.
+- `POST /api/requests` — create a request with `operationType`, `fromCurrency`, `toCurrency`, `fromAmount`, `toAmount`, and optional `clientId` / `comment`.
+- `GET /api/requests/:id` — retrieve a request and its status history.
+- `PATCH /api/requests/:id/status` — change status using `{"status":"processing","comment":"..." }`.
+
+Request status changes are checked on the server and written together with their history and audit record in a PostgreSQL transaction. The current request API does not yet post cash movements when a request is completed; do not treat it as production-ready settlement logic.
+
+After adding the status history table, apply the updated schema to the database before using the request endpoints:
+
+    psql "$DATABASE_URL" -f db/schema.sql
 
 ## Environment variables
 
