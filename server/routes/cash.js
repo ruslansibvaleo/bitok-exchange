@@ -98,7 +98,7 @@ router.get("/transactions", ...read, async (req, res, next) => {
       conditions.push(`(t.account_id = $${values.length} OR t.counterparty_account_id = $${values.length})`);
     }
     if (req.query.type) {
-      if (!["income", "expense", "transfer", "reversal"].includes(req.query.type)) {
+      if (!["income", "expense", "transfer", "request_settlement", "reversal"].includes(req.query.type)) {
         return res.status(400).json({ error: "Invalid transaction type" });
       }
       values.push(req.query.type);
