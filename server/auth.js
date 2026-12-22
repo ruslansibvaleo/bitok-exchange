@@ -100,7 +100,7 @@ async function login(req, res, next) {
     const user = result.rows[0];
     const validPassword = user
       ? await bcrypt.compare(password, user.password_hash)
-      : await bcrypt.compare(password, "$2a$10$C6UzMDM.H6dfI/f/IKcEe.4Y6nR8j4rYkq4j5gXz4h5J9p6z5y5eK");
+      : await bcrypt.compare(password, "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy");
 
     if (!user || !user.is_active || !validPassword) {
       return res.status(401).json({ error: "Invalid email or password" });
@@ -113,7 +113,7 @@ async function login(req, res, next) {
     try {
       await client.query("BEGIN");
       await client.query(
-        "DELETE FROM staff_sessions WHERE staff_user_id = $1 OR expires_at <= NOW()",
+        "DELETE FROM staff_sessions WHERE expires_at <= NOW()",
         [user.id]
       );
       await client.query(
