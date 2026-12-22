@@ -11,8 +11,8 @@ async function main() {
   if (!email || !password) {
     throw new Error("Set BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD before running this script");
   }
-  if (password.length < 12 || password.length > 128) {
-    throw new Error("Admin password must contain 12–128 characters");
+  if (Buffer.byteLength(password, "utf8") < 12 || Buffer.byteLength(password, "utf8") > 72) {
+    throw new Error("Admin password must contain 12–72 UTF-8 bytes");
   }
 
   const pool = getPool();
