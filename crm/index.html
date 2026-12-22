@@ -106,6 +106,46 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid #1d2c38;display:fle
 </form></div>
 <div class="modal-backdrop" id="clientModal"><form class="modal" id="clientForm"><h2>Новый клиент</h2><p>Добавьте контакт в справочник BitOK</p><div class="form-field"><label>Имя клиента</label><input id="newClientName" required maxlength="100" placeholder="Например, Иван Петров"></div><div class="form-field"><label>Телефон</label><input id="newClientPhone" type="tel" maxlength="30" placeholder="+996 700 000 000"></div><div class="form-field"><label>Заметка</label><input id="newClientNote" maxlength="240" placeholder="Дополнительная информация (необязательно)"></div><div class="modal-actions"><button type="button" class="secondary" id="cancelClient">Отмена</button><button class="primary" type="submit">Сохранить клиента</button></div></form></div><div class="modal-backdrop" id="clientDetailModal"><section class="modal"><h2 id="clientDetailName">Клиент</h2><p id="clientDetailContact">Контактная информация</p><div class="client-detail-summary" id="clientDetailSummary"></div><div class="history"><h3>История обменов</h3><div class="client-history" id="clientDetailHistory"></div></div><div class="modal-actions"><button type="button" class="secondary" id="closeClientDetail">Закрыть</button></div></section></div><script>
 const modal=document.getElementById('modal'),form=document.getElementById('requestForm'),rows=document.getElementById('requestRows');
+
+const CLIENTS_KEY='bitok-crm-clients-v1';let clients=[];
+try{const savedClients=JSON.parse(localStorage.getItem(CLIENTS_KEY)||'[]');if(Array.isArray(savedClients))clients=savedClients;}catch(e){console.warn('Не удалось прочитать справочник клиентов',e)}
+const clientNormalize=value=>String(value||'').trim().toLocaleLowerCase('ru-RU');
+function saveClients(){try{localStorage.setItem(CLIENTS_KEY,JSON.stringify(clients))}catch(e){console.warn('Не удалось сохранить клиентов',e)}}
+function newClientId(){return 'CL-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7)}
+function createOrFindClient(name,phone='',note=''){
+ const cleanName=String(name||'').trim(),cleanPhone=String(phone||'').trim(),phoneKey=cleanPhone.replace(/\D/g,'');
+ let found=phoneKey?clients.find(c=>(c.phone||'').replace(/\D/g,'')===phoneKey):clients.find(c=>clientNormalize(c.name)===clientNormalize(cleanName));
+ if(found){if(cleanPhone&&!found.phone)found.phone=cleanPhone;if(note&&!found.note)found.note=note;if(!found.name)found.name=cleanName;saveClients();return found}
+ if(phoneKey&&clients.some(c=>(c.phone||'').replace(/\D/g,'')===phoneKey)){alert('Этот номер телефона уже привязан к другому клиенту.');return null}
+ const item={id:newClientId(),name:cleanName,phone:cleanPhone,note:String(note||'').trim(),createdAt:new Date().toLocaleString('ru-RU')};clients.push(item);saveClients();return item
+}
+function syncClientsFromRequests(){
+ [...rows.querySelectorAll('tr')].forEach(row=>{const name=row.querySelector('.client')?.textContent?.trim();if(!name)return;let client=row.dataset.clientId?clients.find(c=>c.id===row.dataset.clientId):null;if(!client)client=createOrFindClient(name);if(client)row.dataset.clientId=client.id});
+ saveClients();persistRows()
+}
+function renderClients(){
+ const q=clientNormalize(document.getElementById('clientSearch')?.value||''),target=document.getElementById('clientRows');if(!target)return;
+ const sorted=clients.slice().sort((a,b)=>clientNormalize(a.name).localeCompare(clientNormalize(b.name),'ru'));let visible=0;
+ target.innerHTML=sorted.map(client=>{
+  const related=[...rows.querySelectorAll('tr')].filter(r=>r.dataset.clientId===client.id),turnover={};
+  related.forEach(r=>{const currency=(r.cells[2]?.textContent.split('→')[0]||'').trim(),amount=requestNumericAmount(r);if(currency&&Number.isFinite(amount))turnover[currency]=(turnover[currency]||0)+amount});
+  const last=related[0]?.querySelector('.muted')?.textContent||'—',matches=!q||clientNormalize(client.name+' '+client.phone).includes(q);if(!matches)return '';visible++;
+  const chips=Object.keys(turnover).length?Object.entries(turnover).map(([cur,total])=>'<span class="client-chip">'+cashFmt(total)+' '+cashSafe(cur)+'</span>').join(''):'<span class="muted">Нет оборота</span>';
+  return '<tr><td><div class="client-name">'+cashSafe(client.name)+'</div><div class="client-phone">'+cashSafe(client.phone||'Телефон не указан')+'</div></td><td>'+related.length+'</td><td><div class="client-stats">'+chips+'</div></td><td>'+cashSafe(last)+'</td><td><button class="client-open" type="button" data-client-id="'+cashSafe(client.id)+'">Карточка</button></td></tr>'
+ }).join('');
+ document.getElementById('clientCount').textContent=clients.length+' клиентов';document.getElementById('clientEmpty').hidden=visible>0
+}
+function openClientDetails(id){
+ const client=clients.find(c=>c.id===id);if(!client)return;
+ const related=[...rows.querySelectorAll('tr')].filter(r=>r.dataset.clientId===id),completed=related.filter(r=>r.dataset.status==='done'),turnover={},profit={};
+ related.forEach(r=>{const cur=(r.cells[2]?.textContent.split('→')[0]||'').trim(),amount=requestNumericAmount(r);if(cur&&Number.isFinite(amount))turnover[cur]=(turnover[cur]||0)+amount;if(r.dataset.status==='done'){const p=rowProfit(r);if(p)profit[p.currency]=(profit[p.currency]||0)+p.total}});
+ const money=Object.entries(turnover).map(([c,v])=>cashFmt(v)+' '+c).join(' · ')||'—',earnings=Object.entries(profit).map(([c,v])=>cashFmt(v)+' '+c).join(' · ')||'—';
+ document.getElementById('clientDetailName').textContent=client.name;document.getElementById('clientDetailContact').textContent=(client.phone||'Телефон не указан')+(client.note?' · '+client.note:'');
+ document.getElementById('clientDetailSummary').innerHTML='<div class="client-detail-card"><small>ВСЕГО ОПЕРАЦИЙ</small><b>'+related.length+'</b></div><div class="client-detail-card"><small>ЗАВЕРШЕНО</small><b>'+completed.length+'</b></div><div class="client-detail-card"><small>ПРИБЫЛЬ ПО ВАЛЮТАМ</small><b style="font-size:13px">'+cashSafe(earnings)+'</b></div><div class="client-detail-card" style="grid-column:1/-1"><small>ОБОРОТ ПО ВАЛЮТАМ, КОТОРЫЕ КЛИЕНТ ОТДАЛ</small><b style="font-size:13px">'+cashSafe(money)+'</b></div>';
+ document.getElementById('clientDetailHistory').innerHTML=related.length?related.map(r=>'<div class="client-history-row"><div><b>'+cashSafe(r.querySelector('.id').textContent)+' · '+cashSafe(r.cells[2].textContent)+'</b><small>'+cashSafe(r.querySelector('.muted').textContent)+' · '+cashSafe(statusNames[r.dataset.status]||r.dataset.status)+'</small></div><b>'+cashSafe(r.cells[3].textContent)+'</b></div>').join(''):'<div class="history-entry">У клиента пока нет заявок.</div>';
+ document.getElementById('clientDetailModal').classList.add('open')
+}
+
 const openModal=()=>modal.classList.add('open'),closeModal=()=>modal.classList.remove('open');
 document.getElementById('newRequest').addEventListener('click',openModal);
 document.getElementById('closeModal').addEventListener('click',closeModal);
