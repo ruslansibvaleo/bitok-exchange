@@ -78,7 +78,7 @@ router.post("/", ...writable, async (req, res, next) => {
     const fromCurrency = currency(body.fromCurrency);
     const toCurrency = currency(body.toCurrency);
     const fromAmount = amount(body.fromAmount);
-    const toAmount = amount(body.toAmount, { allowZero: true });
+    const toAmount = amount(body.toAmount);
     if (!operationTypes.has(operationType) || !fromCurrency || !toCurrency || !fromAmount || toAmount === null) {
       return res.status(400).json({ error: "Invalid operation type, currencies or amounts" });
     }
@@ -124,51 +124,77 @@ router.patch("/:id/status", ...writable, async (req, res, next) => {
   const nextStatus = req.body?.status;
   const comment = text(req.body?.comment, 2000);
   if (!statuses.has(nextStatus)) return res.status(400).json({ error: "Invalid request status" });
-  let client;
+  const fromAccountId = req.body?.fromAccountId;
+  const toAccountId = req.body?.toAccountId;
+  if (nextStatus === "completed" && (!validId(fromAccountId) || !validId(toAccountId) || fromAccountId === toAccountId)) {
+    return res.status(400).json({ error: "Completing a request requires different fromAccountId and toAccountId cash accounts" });
+  }
+  let db;
   try {
-    client = await getPool().connect();
-    await client.query("BEGIN");
-    const current = await client.query(
-      "SELECT id, status FROM exchange_requests WHERE id = $1 FOR UPDATE",
-      [req.params.id]
-    );
-    if (!current.rowCount) {
-      await client.query("ROLLBACK");
-      return res.status(404).json({ error: "Request not found" });
+    db = await getPool().connect();
+    await db.query("BEGIN");
+    const currentResult = await db.query("SELECT * FROM exchange_requests WHERE id = $1 FOR UPDATE", [req.params.id]);
+    if (!currentResult.rowCount) { await db.query("ROLLBACK"); return res.status(404).json({ error: "Request not found" }); }
+    const current = currentResult.rows[0];
+    const oldStatus = current.status;
+    const allowed = { pending: ["processing", "cancelled"], processing: ["completed", "cancelled", "pending"], completed: [], cancelled: ["pending"] };
+    if (!allowed[oldStatus].includes(nextStatus)) { await db.query("ROLLBACK"); return res.status(409).json({ error: "Cannot change status from " + oldStatus + " to " + nextStatus }); }
+    let settlement = null;
+    if (nextStatus === "completed") {
+      const locked = await db.query("SELECT id, currency, balance, is_active FROM cash_accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE", [[fromAccountId, toAccountId]]);
+      if (locked.rowCount !== 2) { await db.query("ROLLBACK"); return res.status(404).json({ error: "One or both cash accounts were not found" }); }
+      const byId = new Map(locked.rows.map((x) => [x.id, x]));
+      const incoming = byId.get(fromAccountId);
+      const outgoing = byId.get(toAccountId);
+      if (!incoming.is_active || !outgoing.is_active) { await db.query("ROLLBACK"); return res.status(409).json({ error: "Cash accounts must be active" }); }
+      if (incoming.currency.trim() !== current.from_currency.trim() || outgoing.currency.trim() !== current.to_currency.trim()) { await db.query("ROLLBACK"); return res.status(409).json({ error: "Cash account currencies do not match the exchange request" }); }
+      const debit = await db.query("UPDATE cash_accounts SET balance = balance - $1::numeric WHERE id = $2 AND balance >= $1::numeric RETURNING id", [current.to_amount, toAccountId]);
+      if (!debit.rowCount) { await db.query("ROLLBACK"); return res.status(409).json({ error: "Insufficient balance in the payout cash account" }); }
+      await db.query("UPDATE cash_accounts SET balance = balance + $1::numeric WHERE id = $2", [current.from_amount, fromAccountId]);
+      const incomingTx = await db.query("INSERT INTO cash_transactions (transaction_type, account_id, request_id, amount, currency, description, created_by) VALUES ('request_settlement', $1, $2, $3, $4, $5, $6) RETURNING id", [fromAccountId, current.id, current.from_amount, current.from_currency, "Заявка #" + current.request_number + ": получено от клиента", req.user.id]);
+      const outgoingTx = await db.query("INSERT INTO cash_transactions (transaction_type, account_id, request_id, amount, currency, description, created_by) VALUES ('request_settlement', $1, $2, $3, $4, $5, $6) RETURNING id", [toAccountId, current.id, current.to_amount, current.to_currency, "Заявка #" + current.request_number + ": выдано клиенту", req.user.id]);
+      const saved = await db.query("INSERT INTO request_cash_settlements (request_id, incoming_transaction_id, outgoing_transaction_id, settled_by) VALUES ($1, $2, $3, $4) RETURNING *", [current.id, incomingTx.rows[0].id, outgoingTx.rows[0].id, req.user.id]);
+      settlement = saved.rows[0];
     }
-    const oldStatus = current.rows[0].status;
-    const allowed = {
-      pending: ["processing", "cancelled"],
-      processing: ["completed", "cancelled", "pending"],
-      completed: [],
-      cancelled: ["pending"],
-    };
-    if (!allowed[oldStatus].includes(nextStatus)) {
-      await client.query("ROLLBACK");
-      return res.status(409).json({ error: `Cannot change status from ${oldStatus} to ${nextStatus}` });
-    }
-    const updated = await client.query(
-      `UPDATE exchange_requests SET status = $1, updated_at = NOW(),
-       completed_at = CASE WHEN $1 = 'completed' THEN NOW() ELSE NULL END
-       WHERE id = $2 RETURNING *`,
-      [nextStatus, req.params.id]
-    );
-    await client.query(
-      `INSERT INTO request_status_history (request_id, old_status, new_status, comment, changed_by)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [req.params.id, oldStatus, nextStatus, comment, req.user.id]
-    );
-    await client.query(
-      `INSERT INTO staff_audit_log (actor_id, action, entity_type, entity_id, details, ip_address, user_agent)
-       VALUES ($1, 'request.status_changed', 'exchange_request', $2, $3, $4, $5)`,
-      [req.user.id, req.params.id, JSON.stringify({ oldStatus, newStatus: nextStatus }), req.ip, req.get("user-agent") || null]
-    );
-    await client.query("COMMIT");
-    res.json({ request: updated.rows[0] });
-  } catch (error) {
-    await client.query("ROLLBACK");
-    next(error);
-  } finally { if (client) client.release(); }
+    const updated = await db.query("UPDATE exchange_requests SET status = $1, updated_at = NOW(), completed_at = CASE WHEN $1 = 'completed' THEN NOW() ELSE NULL END WHERE id = $2 RETURNING *", [nextStatus, req.params.id]);
+    await db.query("INSERT INTO request_status_history (request_id, old_status, new_status, comment, changed_by) VALUES ($1, $2, $3, $4, $5)", [req.params.id, oldStatus, nextStatus, comment, req.user.id]);
+    await db.query("INSERT INTO staff_audit_log (actor_id, action, entity_type, entity_id, details, ip_address, user_agent) VALUES ($1, 'request.status_changed', 'exchange_request', $2, $3, $4, $5)", [req.user.id, req.params.id, JSON.stringify({ oldStatus, newStatus: nextStatus, settlementId: settlement?.id || null }), req.ip, req.get("user-agent") || null]);
+    await db.query("COMMIT");
+    res.json({ request: updated.rows[0], settlement });
+  } catch (error) { if (db) await db.query("ROLLBACK"); next(error); }
+  finally { if (db) db.release(); }
 });
 
+router.post("/:id/settlement/reverse", ...writable, async (req, res, next) => {
+  if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid request id" });
+  const reason = text(req.body?.reason, 1000);
+  if (!reason) return res.status(400).json({ error: "A reversal reason is required" });
+  let db;
+  try {
+    db = await getPool().connect();
+    await db.query("BEGIN");
+    const request = await db.query("SELECT id FROM exchange_requests WHERE id = $1 FOR UPDATE", [req.params.id]);
+    if (!request.rowCount) { await db.query("ROLLBACK"); return res.status(404).json({ error: "Request not found" }); }
+    const result = await db.query("SELECT * FROM request_cash_settlements WHERE request_id = $1 FOR UPDATE", [req.params.id]);
+    if (!result.rowCount || result.rows[0].reversed_at) { await db.query("ROLLBACK"); return res.status(409).json({ error: "No active settlement exists for this request" }); }
+    const settlement = result.rows[0];
+    const txs = await db.query("SELECT * FROM cash_transactions WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE", [[settlement.incoming_transaction_id, settlement.outgoing_transaction_id]]);
+    if (txs.rowCount !== 2) { await db.query("ROLLBACK"); return res.status(409).json({ error: "Settlement ledger entries are incomplete" }); }
+    const byId = new Map(txs.rows.map((x) => [x.id, x]));
+    const inc = byId.get(settlement.incoming_transaction_id);
+    const out = byId.get(settlement.outgoing_transaction_id);
+    const accounts = await db.query("SELECT id FROM cash_accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE", [[inc.account_id, out.account_id]]);
+    if (accounts.rowCount !== 2) { await db.query("ROLLBACK"); return res.status(409).json({ error: "Settlement cash account is missing" }); }
+    const debit = await db.query("UPDATE cash_accounts SET balance = balance - $1::numeric WHERE id = $2 AND balance >= $1::numeric RETURNING id", [inc.amount, inc.account_id]);
+    if (!debit.rowCount) { await db.query("ROLLBACK"); return res.status(409).json({ error: "Cannot reverse settlement: received funds are no longer available" }); }
+    await db.query("UPDATE cash_accounts SET balance = balance + $1::numeric WHERE id = $2", [out.amount, out.account_id]);
+    await db.query("INSERT INTO cash_transactions (transaction_type, account_id, request_id, reversal_of_id, amount, currency, description, created_by) VALUES ('reversal', $1, $2, $3, $4, $5, $6, $7)", [inc.account_id, req.params.id, inc.id, inc.amount, inc.currency, reason, req.user.id]);
+    await db.query("INSERT INTO cash_transactions (transaction_type, account_id, request_id, reversal_of_id, amount, currency, description, created_by) VALUES ('reversal', $1, $2, $3, $4, $5, $6, $7)", [out.account_id, req.params.id, out.id, out.amount, out.currency, reason, req.user.id]);
+    await db.query("UPDATE request_cash_settlements SET reversed_at = NOW(), reversed_by = $1, reversal_reason = $2 WHERE id = $3", [req.user.id, reason, settlement.id]);
+    await db.query("INSERT INTO staff_audit_log (actor_id, action, entity_type, entity_id, details, ip_address, user_agent) VALUES ($1, 'request.settlement_reversed', 'exchange_request', $2, $3, $4, $5)", [req.user.id, req.params.id, JSON.stringify({ reason }), req.ip, req.get("user-agent") || null]);
+    await db.query("COMMIT");
+    res.status(201).json({ reversed: true, requestId: req.params.id, reason });
+  } catch (error) { if (db) await db.query("ROLLBACK"); next(error); }
+  finally { if (db) db.release(); }
+});
 module.exports = router;
