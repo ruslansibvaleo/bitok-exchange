@@ -121,4 +121,17 @@ CREATE TABLE IF NOT EXISTS staff_sessions (
 CREATE INDEX IF NOT EXISTS staff_sessions_user_idx ON staff_sessions(staff_user_id);
 CREATE INDEX IF NOT EXISTS staff_sessions_expiry_idx ON staff_sessions(expires_at);
 
+
+CREATE TABLE IF NOT EXISTS request_status_history (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  request_id UUID NOT NULL REFERENCES exchange_requests(id) ON DELETE CASCADE,
+  old_status VARCHAR(24),
+  new_status VARCHAR(24) NOT NULL CHECK (new_status IN ('pending', 'processing', 'completed', 'cancelled')),
+  comment TEXT,
+  changed_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS request_status_history_request_idx
+  ON request_status_history(request_id, changed_at);
+
 COMMIT;
