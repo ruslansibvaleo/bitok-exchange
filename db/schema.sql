@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS cash_transactions (
   account_id UUID NOT NULL REFERENCES cash_accounts(id),
   counterparty_account_id UUID REFERENCES cash_accounts(id),
   request_id UUID REFERENCES exchange_requests(id),
+  reversal_of_id UUID UNIQUE REFERENCES cash_transactions(id),
   amount NUMERIC(20, 8) NOT NULL CHECK (amount > 0),
   currency CHAR(4) NOT NULL,
   description TEXT,
