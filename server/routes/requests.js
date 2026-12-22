@@ -15,10 +15,11 @@ function text(value, max) {
 }
 function amount(value, { allowZero = false } = {}) {
   const raw = String(value ?? "");
-  if (!/^\\d{1,12}(\\.\\d{1,8})?$/.test(raw)) return null;
+  if (!/^\d{1,12}(\.\d{1,8})?$/.test(raw)) return null;
   const number = Number(raw);
   return Number.isFinite(number) && (allowZero ? number >= 0 : number > 0) ? raw : null;
 }
+function validId(value) { return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value); }
 function currency(value) {
   const normalized = typeof value === "string" ? value.trim().toUpperCase() : "";
   return currencies.has(normalized) ? normalized : null;
@@ -36,6 +37,7 @@ router.get("/", requireAuth, async (req, res, next) => {
       conditions.push(`r.status = $${values.length}`);
     }
     if (req.query.clientId) {
+      if (!validId(req.query.clientId)) return res.status(400).json({ error: "Invalid client id" });
       values.push(req.query.clientId);
       conditions.push(`r.client_id = $${values.length}`);
     }
@@ -53,6 +55,7 @@ router.get("/", requireAuth, async (req, res, next) => {
 });
 
 router.get("/:id", requireAuth, async (req, res, next) => {
+  if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid request id" });
   try {
     const result = await getPool().query(
       `SELECT r.*, c.full_name AS client_name, c.phone AS client_phone
@@ -80,31 +83,44 @@ router.post("/", ...writable, async (req, res, next) => {
       return res.status(400).json({ error: "Invalid operation type, currencies or amounts" });
     }
     if (fromCurrency === toCurrency) return res.status(400).json({ error: "Currencies must be different" });
-    const clientId = text(body.clientId, 50);
+    const clientId = body.clientId ? text(body.clientId, 50) : null;
+    if (clientId && !validId(clientId)) return res.status(400).json({ error: "Invalid client id" });
     const comment = text(body.comment, 2000);
-    const result = await getPool().query(
-      `INSERT INTO exchange_requests
-       (client_id, created_by, operation_type, from_currency, to_currency, from_amount, to_amount, comment)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING *`,
-      [clientId, req.user.id, operationType, fromCurrency, toCurrency, fromAmount, toAmount, comment]
-    );
-    const request = result.rows[0];
-    await getPool().query(
-      `INSERT INTO request_status_history (request_id, old_status, new_status, changed_by)
-       VALUES ($1, NULL, 'pending', $2)`,
-      [request.id, req.user.id]
-    );
-    await getPool().query(
-      `INSERT INTO staff_audit_log (actor_id, action, entity_type, entity_id, details, ip_address, user_agent)
-       VALUES ($1, 'request.created', 'exchange_request', $2, $3, $4, $5)`,
-      [req.user.id, request.id, JSON.stringify({ requestNumber: request.request_number }), req.ip, req.get("user-agent") || null]
-    );
+    const db = await getPool().connect();
+    let request;
+    try {
+      await db.query("BEGIN");
+      const result = await db.query(
+        `INSERT INTO exchange_requests
+         (client_id, created_by, operation_type, from_currency, to_currency, from_amount, to_amount, comment)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING *`,
+        [clientId, req.user.id, operationType, fromCurrency, toCurrency, fromAmount, toAmount, comment]
+      );
+      request = result.rows[0];
+      await db.query(
+        `INSERT INTO request_status_history (request_id, old_status, new_status, changed_by)
+         VALUES ($1, NULL, 'pending', $2)`,
+        [request.id, req.user.id]
+      );
+      await db.query(
+        `INSERT INTO staff_audit_log (actor_id, action, entity_type, entity_id, details, ip_address, user_agent)
+         VALUES ($1, 'request.created', 'exchange_request', $2, $3, $4, $5)`,
+        [req.user.id, request.id, JSON.stringify({ requestNumber: request.request_number }), req.ip, req.get("user-agent") || null]
+      );
+      await db.query("COMMIT");
+    } catch (error) {
+      await db.query("ROLLBACK");
+      throw error;
+    } finally {
+      db.release();
+    }
     res.status(201).json({ request });
   } catch (error) { next(error); }
 });
 
 router.patch("/:id/status", ...writable, async (req, res, next) => {
+  if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid request id" });
   const nextStatus = req.body?.status;
   const comment = text(req.body?.comment, 2000);
   if (!statuses.has(nextStatus)) return res.status(400).json({ error: "Invalid request status" });
