@@ -74,6 +74,10 @@ After adding the status history table, apply the updated schema to the database 
 
     psql "$DATABASE_URL" -f db/schema.sql
 
+For an existing database that was initialized before the cash reversal field was added, apply the cash migration once:
+
+    psql "$DATABASE_URL" -f db/migrations/002_cash_reversals.sql
+
 ## Environment variables
 
 See `.env.example` for `PORT`, `NODE_ENV`, `DATABASE_URL`, `DATABASE_SSL`, `DB_POOL_MAX`, `CORS_ORIGINS`, `SESSION_HOURS`, and the `BOOTSTRAP_ADMIN_*` settings.
