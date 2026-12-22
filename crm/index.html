@@ -17,6 +17,10 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid #1d2c38;display:fle
 @media(max-width:1100px){.stats{grid-template-columns:repeat(2,1fr)}.grid-main{grid-template-columns:1fr}.side-stack{grid-template-columns:1fr 1fr}}
 @media(max-width:700px){.app{grid-template-columns:64px 1fr}.sidebar{padding:18px 8px}.brand{padding:0 5px 25px}.brand>div:last-child,.nav-label,.nav a span:last-child,.sidebar-bottom .user>div:last-child,.sidebar-bottom>div:first-child{display:none}.nav a{justify-content:center;padding:12px 5px}.nav .ico{font-size:18px}.sidebar-bottom{padding:14px 5px}.user{justify-content:center}.topbar{padding:0 15px;height:60px}.content{padding:22px 14px}.heading{align-items:flex-start}.heading h1{font-size:21px}.heading .primary{font-size:11px;padding:10px}.stats{gap:9px}.stat{padding:13px}.stat-value{font-size:20px}.side-stack{grid-template-columns:1fr}.table-tools{flex-wrap:wrap}.search{width:100%}}
 @media(max-width:390px){.stats{grid-template-columns:1fr 1fr}.stat-value{font-size:18px}.online{display:none}.form-row{grid-template-columns:1fr}}
+
+/* Cash module */
+.cash-module{margin-top:17px}.cash-toolbar{display:flex;gap:9px;flex-wrap:wrap}.cash-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:16px 18px}.cash-card{background:#0c151e;border:1px solid var(--line);border-radius:10px;padding:13px}.cash-card small{color:var(--muted);font-size:10px}.cash-card strong{display:block;font-size:19px;margin-top:8px}.cash-card span{font-size:11px;color:#91a2b3}.cash-table-wrap{overflow-x:auto}.cash-table-wrap table{min-width:700px}.cash-type{font-weight:750}.cash-income{color:var(--green)}.cash-expense{color:var(--red)}.cash-transfer{color:var(--blue)}.cash-empty{padding:25px;text-align:center;color:var(--muted);font-size:12px}.cash-help{padding:0 18px 15px;color:#718697;font-size:10px;line-height:1.5}
+@media(max-width:900px){.cash-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -74,6 +78,14 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid #1d2c38;display:fle
         </div></section>
       </div>
     </div>
+
+    <section class="panel cash-module" id="cash-management">
+      <div class="panel-head"><div><h2>Касса и движение средств</h2><span>Учёт наличных и электронных остатков по валютам</span></div><div class="cash-toolbar"><button class="secondary" id="cashTransfer">⇄ Перевод</button><button class="primary" id="cashAdd">＋ Операция</button></div></div>
+      <div class="cash-cards" id="cashCards"></div>
+      <div class="panel-head"><div><h2>Журнал финансовых операций</h2><span id="cashLedgerCount">0 операций</span></div><select class="filter" id="cashFilter"><option value="all">Все операции</option><option value="income">Приход</option><option value="expense">Расход</option><option value="transfer">Переводы</option></select></div>
+      <div class="cash-table-wrap"><table><thead><tr><th>ДАТА И ВРЕМЯ</th><th>ТИП</th><th>КАССА / НАПРАВЛЕНИЕ</th><th>СУММА</th><th>КОММЕНТАРИЙ</th></tr></thead><tbody id="cashLedger"></tbody></table><div class="cash-empty" id="cashEmpty">Операций пока нет. Добавьте приход, расход или перевод.</div></div>
+      <div class="cash-help">Стартовые остатки на экране — условные демонстрационные значения. Каждая операция записывается в журнал, а баланс пересчитывается на основе стартового остатка и истории движений. Перевод между кассами одной валюты не меняет общий остаток этой валюты.</div>
+    </section>
     <div class="disclaimer">Демонстрационная CRM BitOK. Балансы, обороты, клиенты и заявки являются тестовыми данными. Изменения в этой версии хранятся только в текущей вкладке браузера; серверная база данных, авторизация и реальные финансовые операции ещё не подключены.</div>
   </div>
 </main>
@@ -83,6 +95,14 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid #1d2c38;display:fle
   <div class="form-row"><div class="form-field"><label>Отдаёт</label><select id="fromCurrency"><option>USDT</option><option>BTC</option><option>USD</option><option>RUB</option><option>KGS</option></select></div><div class="form-field"><label>Получает</label><select id="toCurrency"><option>KGS</option><option>USDT</option><option>BTC</option><option>USD</option><option>RUB</option></select></div></div>
   <div class="form-field"><label>Сумма</label><input id="requestAmount" type="number" min="0.000001" step="any" required placeholder="Введите сумму"></div>
   <div class="modal-actions"><button type="button" class="secondary" id="closeModal">Отмена</button><button class="primary" type="submit">Создать заявку</button></div>
+</form></div>
+
+<div class="modal-backdrop" id="cashModal"><form class="modal" id="cashForm"><h2 id="cashModalTitle">Новая операция</h2><p>Добавьте движение средств в демонстрационный журнал</p>
+  <div class="form-field"><label>Тип операции</label><select id="cashType"><option value="income">Приход</option><option value="expense">Расход</option><option value="transfer">Перевод между кассами</option></select></div>
+  <div class="form-row"><div class="form-field" id="cashCurrencyField"><label>Валюта</label><select id="cashCurrency"><option>USD</option><option>KGS</option><option>RUB</option><option>USDT</option></select></div><div class="form-field"><label>Сумма</label><input id="cashAmount" type="number" min="0.000001" step="any" required placeholder="0.00"></div></div>
+  <div class="form-row" id="cashTransferFields" hidden><div class="form-field"><label>Откуда</label><select id="cashFrom"><option>USD</option><option>KGS</option><option>RUB</option><option>USDT</option></select></div><div class="form-field"><label>Куда</label><select id="cashTo"><option>KGS</option><option>USD</option><option>RUB</option><option>USDT</option></select></div></div>
+  <div class="form-field"><label>Комментарий</label><input id="cashNote" maxlength="120" placeholder="Например, пополнение кассы"></div>
+  <div class="modal-actions"><button type="button" class="secondary" id="cashCancel">Отмена</button><button class="primary" type="submit">Сохранить операцию</button></div>
 </form></div>
 <script>
 const modal=document.getElementById('modal'),form=document.getElementById('requestForm'),rows=document.getElementById('requestRows');
@@ -95,5 +115,26 @@ const detailModal=document.getElementById('detailModal');let selectedRow=null;co
 document.getElementById('search').addEventListener('input',filterRows);
 document.getElementById('statusFilter').addEventListener('change',filterRows);
 form.addEventListener('submit',e=>{e.preventDefault();const name=document.getElementById('clientName').value.trim();const from=document.getElementById('fromCurrency').value;const to=document.getElementById('toCurrency').value;const amount=Number(document.getElementById('requestAmount').value);if(!name||!Number.isFinite(amount)||amount<=0)return;const ids=[...rows.querySelectorAll('.id')].map(el=>Number(el.textContent.replace(/[^0-9]/g,''))).filter(Number.isFinite);const next=Math.max(1048,...ids)+1;const id='#BK-'+next;const tr=document.createElement('tr');tr.dataset.status='wait';const safeName=name.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const formatted=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:6}).format(amount);tr.innerHTML='<td class="id">'+id+'</td><td><div class="client">'+safeName+'</div><div class="muted">Только что</div></td><td>'+from+' → '+to+'</td><td class="amount">'+formatted+' '+from+'</td><td><span class="status s-wait">Ожидает</span></td>';tr.dataset.history=JSON.stringify([{time:new Date().toLocaleString('ru-RU'),text:'Заявка создана · статус: Ожидает'}]);tr.cells[4].innerHTML='<span class="status s-wait">Ожидает</span> <button class="row-action" type="button">Карточка</button>';rows.prepend(tr);form.reset();closeModal();persistRows();filterRows();updateActiveCount()});
+
+/* Demo cash ledger. Opening balances are illustrative and are not connected to live funds. */
+const cashOpening={USD:24850,KGS:845200,RUB:580000,USDT:18420};
+const cashNames={USD:'Доллар США',KGS:'Кыргызский сом',RUB:'Российский рубль',USDT:'Tether'};
+const cashModal=document.getElementById('cashModal'),cashForm=document.getElementById('cashForm');
+let cashEntries=[];
+try{const stored=JSON.parse(localStorage.getItem('bitok-crm-cash-v1')||'[]');if(Array.isArray(stored))cashEntries=stored;}catch(e){console.warn('Не удалось прочитать журнал кассы',e)}
+const cashFmt=(n)=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:6}).format(n);
+const cashSafe=(s)=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+function cashBalances(){const b={...cashOpening};cashEntries.forEach(x=>{if(x.type==='income')b[x.currency]=(b[x.currency]||0)+x.amount;else if(x.type==='expense')b[x.currency]=(b[x.currency]||0)-x.amount});return b}
+function renderCash(){const balances=cashBalances();document.getElementById('cashCards').innerHTML=Object.keys(cashOpening).map(cur=>'<div class="cash-card"><small>'+cur+' · '+cashNames[cur]+'</small><strong>'+cashFmt(balances[cur])+'</strong><span>Старт: '+cashFmt(cashOpening[cur])+'</span></div>').join('');const filter=document.getElementById('cashFilter').value;const filtered=cashEntries.filter(x=>filter==='all'||x.type===filter);document.getElementById('cashLedgerCount').textContent=filtered.length+' '+(filtered.length===1?'операция':filtered.length<5?'операции':'операций');document.getElementById('cashLedger').innerHTML=filtered.slice().reverse().map(x=>{let type=x.type==='income'?'Приход':x.type==='expense'?'Расход':'Перевод';let cls='cash-'+x.type;let direction=x.type==='transfer'?x.from+' → '+x.to:x.currency;let amount=x.type==='income'?'+ '+cashFmt(x.amount)+' '+x.currency:x.type==='expense'?'− '+cashFmt(x.amount)+' '+x.currency:cashFmt(x.amount)+' '+x.currency;return '<tr><td>'+cashSafe(x.date)+'</td><td class="cash-type '+cls+'">'+type+'</td><td>'+direction+'</td><td class="amount '+cls+'">'+amount+'</td><td>'+cashSafe(x.note||'—')+'</td></tr>'}).join('');document.getElementById('cashEmpty').hidden=filtered.length>0;try{localStorage.setItem('bitok-crm-cash-v1',JSON.stringify(cashEntries))}catch(e){console.warn('Не удалось сохранить журнал кассы',e)}}
+function setCashMode(type){document.getElementById('cashType').value=type;document.getElementById('cashTransferFields').hidden=type!=='transfer';document.getElementById('cashCurrencyField').hidden=type==='transfer';document.getElementById('cashModalTitle').textContent=type==='transfer'?'Перевод между кассами':'Новая операция';cashModal.classList.add('open')}
+document.getElementById('cashAdd').addEventListener('click',()=>setCashMode('income'));
+document.getElementById('cashTransfer').addEventListener('click',()=>setCashMode('transfer'));
+document.getElementById('cashCancel').addEventListener('click',()=>cashModal.classList.remove('open'));
+cashModal.addEventListener('click',e=>{if(e.target===cashModal)cashModal.classList.remove('open')});
+document.getElementById('cashType').addEventListener('change',e=>{const t=e.target.value;document.getElementById('cashTransferFields').hidden=t!=='transfer';document.getElementById('cashCurrencyField').hidden=t==='transfer';document.getElementById('cashModalTitle').textContent=t==='transfer'?'Перевод между кассами':'Новая операция'});
+document.getElementById('cashFilter').addEventListener('change',renderCash);
+cashForm.addEventListener('submit',e=>{e.preventDefault();const type=document.getElementById('cashType').value;const amount=Number(document.getElementById('cashAmount').value);const note=document.getElementById('cashNote').value.trim();if(!Number.isFinite(amount)||amount<=0){alert('Укажите сумму больше нуля.');return}const entry={type,amount,note,date:new Date().toLocaleString('ru-RU')};if(type==='transfer'){entry.from=document.getElementById('cashFrom').value;entry.to=document.getElementById('cashTo').value;if(entry.from===entry.to){alert('Выберите разные кассы.');return}entry.currency=entry.from;const available=cashBalances()[entry.from];if(amount>available){alert('Недостаточно средств в кассе '+entry.from+'. Доступно: '+cashFmt(available));return}}else{entry.currency=document.getElementById('cashCurrency').value;if(type==='expense'&&amount>cashBalances()[entry.currency]){alert('Недостаточно средств в кассе '+entry.currency+'. Доступно: '+cashFmt(cashBalances()[entry.currency]));return}}cashEntries.push(entry);cashForm.reset();document.getElementById('cashTransferFields').hidden=true;document.getElementById('cashCurrencyField').hidden=false;cashModal.classList.remove('open');renderCash()});
+renderCash();
+
 </script>
 </body></html>
