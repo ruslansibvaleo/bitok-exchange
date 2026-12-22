@@ -50,6 +50,10 @@ app.get("/api/health/db", async (_req, res) => {
   }
 });
 
+app.get("/api/admin/check", requireAuth, requireRole("admin"), (_req, res) => {
+  res.json({ status: "ok", access: "admin" });
+});
+
 app.use((error, _req, res, _next) => {
   if (error.message === "Origin is not allowed by CORS") {
     return res.status(403).json({ error: "Origin is not allowed" });
