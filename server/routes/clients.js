@@ -11,8 +11,10 @@ function cleanText(value, maxLength) {
   return text ? text.slice(0, maxLength) : null;
 }
 
+function validId(value) { return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value); }
+
 function validEmail(value) {
-  return !value || /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value);
+  return !value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
 router.get("/", requireAuth, async (req, res, next) => {
@@ -40,6 +42,7 @@ router.get("/", requireAuth, async (req, res, next) => {
 });
 
 router.get("/:id", requireAuth, async (req, res, next) => {
+  if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid client id" });
   try {
     const result = await getPool().query(
       "SELECT id, full_name, phone, email, notes, created_at, updated_at FROM clients WHERE id = $1",
@@ -76,6 +79,7 @@ router.post("/", ...canWrite, async (req, res, next) => {
 });
 
 router.patch("/:id", ...canWrite, async (req, res, next) => {
+  if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid client id" });
   try {
     const allowed = ["fullName", "phone", "email", "notes"];
     if (!req.body || !Object.keys(req.body).some((key) => allowed.includes(key)) ||
