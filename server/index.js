@@ -5,6 +5,8 @@ const cors = require("cors");
 const helmet = require("helmet");
 const { checkDatabase, closeDatabase } = require("./db");
 const authRoutes = require("./routes/auth");
+const clientRoutes = require("./routes/clients");
+const requestRoutes = require("./routes/requests");
 const { requireAuth, requireRole } = require("./auth");
 
 const app = express();
@@ -25,6 +27,8 @@ app.use(cors({
 }));
 app.use(express.json({ limit: "100kb" }));
 app.use("/api/auth", authRoutes);
+app.use("/api/clients", clientRoutes);
+app.use("/api/requests", requestRoutes);
 
 app.get("/api/health", (_req, res) => {
   res.json({
